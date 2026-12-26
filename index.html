@@ -1,589 +1,91 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <!-- Web-to-APK & Fullscreen Mobile App Meta Tags -->
-    <meta name="mobile-web-app-capable" content="yes">
-    <meta name="apple-mobile-web-app-capable" content="yes">
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <meta name="theme-color" content="#38bdf8">
-    <title>Toddler Bubble Pop</title>
-    <!-- Load Tailwind CSS for responsive layout -->
-    <script src="https://cdn.tailwindcss.com"></script>
-    <!-- Load Fredoka font for big, friendly letters -->
-    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600;700&display=swap" rel="stylesheet">
-    
-    <style>
-        /* Prevent scrolling, zooming, or accidental text selection for little fingers */
-        html, body {
-            margin: 0;
-            padding: 0;
-            width: 100%;
-            height: 100%;
-            overflow: hidden;
-            touch-action: none;
-            user-select: none;
-            -webkit-user-select: none;
-            font-family: 'Fredoka', -apple-system, BlinkMacSystemFont, sans-serif;
-            background: linear-gradient(180deg, #bae6fd 0%, #e0f2fe 50%, #dcfce7 100%);
-        }
-
-        /* Fullscreen interactive canvas */
-        #gameCanvas {
-            display: block;
-            width: 100%;
-            height: 100%;
-            cursor: pointer;
-        }
-
-        /* Gentle float animation for decorative clouds/sun */
-        @keyframes slowFloat {
-            0%, 100% { transform: translateY(0px); }
-            50% { transform: translateY(-8px); }
-        }
-        .float-slow {
-            animation: slowFloat 4s ease-in-out infinite;
-        }
-    </style>
-</head>
-<body class="relative w-full h-full overflow-hidden">
-
-    <!-- Top Floating Bar (Star Counter, Sound Toggle & Parent Hold-to-Exit) -->
-    <div class="fixed top-0 left-0 right-0 z-10 flex items-center justify-between p-3 sm:p-4 pointer-events-none">
-        <!-- Star Counter Badge -->
-        <div class="bg-white/90 px-4 py-2 rounded-full shadow-lg border-4 border-amber-300 flex items-center gap-2">
-            <span class="text-2xl sm:text-3xl">⭐</span>
-            <span id="starCount" class="text-2xl sm:text-3xl font-bold text-amber-600">0</span>
-        </div>
-
-        <!-- Sound Toggle & Parent-Only Hold-to-Exit Lock Button -->
-        <div class="flex items-center gap-2 pointer-events-auto">
-            <button id="soundBtn" onclick="toggleSound(event)" class="bg-white/90 active:scale-90 transition-transform p-3 rounded-full shadow-lg border-4 border-sky-300 text-2xl sm:text-3xl" aria-label="Toggle Sound">
-                🔊
-            </button>
-            <button id="exitLockBtn" 
-                onmousedown="startExitHold(event)" 
-                onmouseup="cancelExitHold(event)" 
-                onmouseleave="cancelExitHold(event)"
-                ontouchstart="startExitHold(event)" 
-                ontouchend="cancelExitHold(event)"
-                ontouchcancel="cancelExitHold(event)"
-                class="relative overflow-hidden bg-rose-500 text-white font-bold px-4 py-3 rounded-full shadow-lg border-4 border-rose-300 text-sm sm:text-base select-none" 
-                aria-label="Hold 3 seconds to Exit Lock">
-                <span id="exitProgress" class="absolute inset-0 bg-rose-800/70 w-0 pointer-events-none transition-none"></span>
-                <span class="relative z-10 flex items-center gap-1">🔒 Hold to Exit</span>
-            </button>
-        </div>
-    </div>
-
-    <!-- Subtle Parent Toast Message (Replaces browser alerts) -->
-    <div id="parentToast" class="fixed top-20 left-1/2 -translate-x-1/2 bg-slate-900/90 text-white px-5 py-2.5 rounded-full text-sm sm:text-base font-bold shadow-xl opacity-0 pointer-events-none transition-opacity duration-300 z-30 text-center max-w-[90vw]">
-        Hold "Hold to Exit" for 3 seconds to unlock
-    </div>
-
-    <!-- Main Interactive Play Canvas -->
-    <canvas id="gameCanvas"></canvas>
-
-    <!-- Friendly Start Overlay (Helps unlock audio & fullscreen on mobile devices with one big tap) -->
-    <div id="startScreen" onclick="startPlay()" class="absolute inset-0 bg-sky-400/85 backdrop-blur-sm flex flex-col items-center justify-center z-20 cursor-pointer p-6 text-center">
-        <div class="bg-white rounded-[3rem] p-8 sm:p-12 shadow-2xl border-8 border-yellow-300 max-w-md w-full transform transition-transform active:scale-95">
-            <div class="text-7xl sm:text-8xl mb-4 animate-bounce">🫧🐶🫧</div>
-            <h1 class="text-4xl sm:text-5xl font-bold text-sky-600 mb-3">Bubble Pop!</h1>
-            <p class="text-xl sm:text-2xl text-slate-600 mb-6">Tap anywhere to play!</p>
-            <div class="bg-emerald-500 text-white text-3xl sm:text-4xl font-bold py-5 px-8 rounded-full shadow-lg border-b-8 border-emerald-700">
-                ▶️ PLAY
-            </div>
-        </div>
-    </div>
-
-    <script>
-        /* ==========================================================================
-           TODDLER BUBBLE POP - SELF-CONTAINED & OFFLINE-READY FOR APK
-           - Built-in Web Audio API synthesizer (zero external sound files needed!)
-           - Giant hitboxes + multi-touch support for 2-year-olds
-           - Fullscreen Kiosk Lock + 3-second Parent Hold-to-Exit
-           ========================================================================== */
-
-        const canvas = document.getElementById('gameCanvas');
-        const ctx = canvas.getContext('2d');
-        const starCountEl = document.getElementById('starCount');
-        const startScreen = document.getElementById('startScreen');
-        const soundBtn = document.getElementById('soundBtn');
-        const exitProgress = document.getElementById('exitProgress');
-        const parentToast = document.getElementById('parentToast');
-
-        let width = window.innerWidth;
-        let height = window.innerHeight;
-        let starsCollected = 0;
-        let soundEnabled = true;
-        let gameStarted = false;
-        let isToddlerLocked = false;
-        let exitAnimFrame = null;
-
-        // Active game objects
-        let bubbles = [];
-        let floatingAnimals = [];
-        let particles = [];
-
-        // Cute, recognizable animals and objects for a 2-year-old
-        const toddlerFriends = [
-            '🐶', '🐱', '🐰', '🐻', '🐼', '🦁', '🐸', '🐷',
-            '🐮', '🐵', '🐥', '🦆', '🐢', '🐠', '🦋', '🐞',
-            '🚗', '🚂', '🎈', '🍎', '🍌', '🍓', '🌟', '🌈'
-        ];
-
-        // Bright, cheerful pastel & primary bubble colors
-        const bubbleColors = [
-            { fill: 'rgba(255, 107, 107, 0.45)', stroke: '#ff6b6b' }, // Coral Red
-            { fill: 'rgba(78, 205, 196, 0.45)', stroke: '#4ecdc4' },  // Turquoise
-            { fill: 'rgba(255, 217, 61, 0.50)', stroke: '#f59e0b' },  // Sunny Yellow
-            { fill: 'rgba(107, 91, 149, 0.40)', stroke: '#8b5cf6' },  // Soft Purple
-            { fill: 'rgba(255, 159, 243, 0.45)', stroke: '#ec4899' }, // Bubblegum Pink
-            { fill: 'rgba(84, 160, 255, 0.45)', stroke: '#3b82f6' }   // Sky Blue
-        ];
-
-        /* ==========================================================================
-           100% OFFLINE WEB AUDIO ENGINE (Pentatonic Chimes - Always Sweet!)
-           ========================================================================== */
-        let audioCtx = null;
-        // C Major Pentatonic frequencies in Hz (always harmonious!)
-        const happyFrequencies = [261.63, 293.66, 329.63, 392.00, 440.00, 523.25, 587.33, 659.25];
-
-        function initAudio() {
-            if (!audioCtx) {
-                const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-                if (AudioContextClass) {
-                    audioCtx = new AudioContextClass();
-                }
-            }
-            if (audioCtx && audioCtx.state === 'suspended') {
-                audioCtx.resume();
-            }
-        }
-
-        function playHappyChime() {
-            if (!soundEnabled) return;
-            try {
-                initAudio();
-                if (!audioCtx) return;
-
-                const now = audioCtx.currentTime;
-                const osc = audioCtx.createOscillator();
-                const gain = audioCtx.createGain();
-
-                const freq = happyFrequencies[Math.floor(Math.random() * happyFrequencies.length)];
-                osc.type = 'sine'; // Gentle bell/flute sound
-                osc.frequency.setValueAtTime(freq, now);
-                // Slight cheerful upward pitch bend on pop
-                osc.frequency.exponentialRampToValueAtTime(freq * 1.15, now + 0.12);
-
-                gain.gain.setValueAtTime(0.001, now);
-                gain.gain.exponentialRampToValueAtTime(0.25, now + 0.02);
-                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
-
-                osc.connect(gain);
-                gain.connect(audioCtx.destination);
-
-                osc.start(now);
-                osc.stop(now + 0.46);
-            } catch (e) {
-                // Ignore audio errors on restricted webviews
-            }
-        }
-
-        function toggleSound(e) {
-            e.stopPropagation();
-            soundEnabled = !soundEnabled;
-            soundBtn.textContent = soundEnabled ? '🔊' : '🔇';
-            if (soundEnabled) playHappyChime();
-        }
-
-        /* ==========================================================================
-           CANVAS RESIZING & GAME START
-           ========================================================================== */
-        function resize() {
-            width = window.innerWidth;
-            height = window.innerHeight;
-            canvas.width = width;
-            canvas.height = height;
-        }
-        window.addEventListener('resize', resize);
-        resize();
-
-        function startPlay() {
-            gameStarted = true;
-            isToddlerLocked = true;
-            startScreen.style.display = 'none';
-            initAudio();
-            playHappyChime();
-            enterKioskFullscreen();
-            
-            // Spawn initial batch of giant bubbles
-            bubbles = [];
-            for (let i = 0; i < 6; i++) {
-                spawnBubble(
-                    Math.random() * (width - 160) + 80,
-                    Math.random() * (height - 160) + 80
-                );
-            }
-        }
-
-        /* ==========================================================================
-           TODDLER LOCK / KIOSK FULLSCREEN & PARENT 3-SECOND HOLD-TO-EXIT
-           ========================================================================== */
-        function showParentToast(msg) {
-            parentToast.textContent = msg;
-            parentToast.style.opacity = '1';
-            clearTimeout(parentToast._hideTimeout);
-            parentToast._hideTimeout = setTimeout(() => {
-                parentToast.style.opacity = '0';
-            }, 2500);
-        }
-
-        function enterKioskFullscreen() {
-            const elem = document.documentElement;
-            if (elem.requestFullscreen) {
-                elem.requestFullscreen().catch(() => {});
-            } else if (elem.webkitRequestFullscreen) {
-                elem.webkitRequestFullscreen();
-            }
-            // Trap Android Back Button using History API
-            window.history.pushState({ locked: true }, '');
-        }
-
-        // Prevent accidental Android Back button exit while Toddler Lock is active
-        window.addEventListener('popstate', () => {
-            if (isToddlerLocked) {
-                window.history.pushState({ locked: true }, '');
-                showParentToast('🔒 Toddler Lock Active: Hold "Hold to Exit" for 3s');
-            }
-        });
-
-        // Re-lock fullscreen on any screen tap if status bar was swiped
-        canvas.addEventListener('pointerdown', () => {
-            if (isToddlerLocked && !document.fullscreenElement) {
-                enterKioskFullscreen();
-            }
-        });
-
-        function startExitHold(e) {
-            e.stopPropagation();
-            if (e.cancelable) e.preventDefault();
-            
-            const holdDuration = 3000; // 3 full seconds required for parents
-            const startTime = performance.now();
-            showParentToast('Keep holding for 3 seconds to unlock...');
-
-            function updateProgress(now) {
-                const elapsed = now - startTime;
-                const pct = Math.min(100, (elapsed / holdDuration) * 100);
-                exitProgress.style.width = `${pct}%`;
-
-                if (pct >= 100) {
-                    unlockAndExit();
-                } else {
-                    exitAnimFrame = requestAnimationFrame(updateProgress);
-                }
-            }
-            exitAnimFrame = requestAnimationFrame(updateProgress);
-        }
-
-        function cancelExitHold(e) {
-            if (e) e.stopPropagation();
-            cancelAnimationFrame(exitAnimFrame);
-            exitProgress.style.width = '0%';
-        }
-
-        function unlockAndExit() {
-            isToddlerLocked = false;
-            gameStarted = false;
-            exitProgress.style.width = '0%';
-            
-            if (document.fullscreenElement && document.exitFullscreen) {
-                document.exitFullscreen().catch(() => {});
-            }
-            startScreen.style.display = 'flex';
-            showParentToast('🔓 Toddler Lock Unlocked! Safe to exit.');
-        }
-
-        /* ==========================================================================
-           BUBBLE, ANIMAL & CONFETTI LOGIC
-           ========================================================================== */
-        function spawnBubble(x, y, isExtraLarge = false) {
-            const baseRadius = Math.min(width, height) * 0.11;
-            const radius = Math.max(60, Math.min(100, baseRadius)) + (isExtraLarge ? 15 : Math.random() * 20);
-            
-            const color = bubbleColors[Math.floor(Math.random() * bubbleColors.length)];
-            const emoji = toddlerFriends[Math.floor(Math.random() * toddlerFriends.length)];
-
-            bubbles.push({
-                x: x !== undefined ? x : Math.random() * (width - radius * 2) + radius,
-                y: y !== undefined ? y : height + radius,
-                radius: radius,
-                vx: (Math.random() - 0.5) * 1.2,
-                vy: -(Math.random() * 1.2 + 0.8),
-                wobblePhase: Math.random() * Math.PI * 2,
-                color: color,
-                emoji: emoji,
-                scale: 0.1
-            });
-        }
-
-        function popBubble(bubble, index) {
-            bubbles.splice(index, 1);
-            playHappyChime();
-
-            starsCollected++;
-            starCountEl.textContent = starsCollected;
-
-            floatingAnimals.push({
-                x: bubble.x,
-                y: bubble.y,
-                vy: -4,
-                emoji: bubble.emoji,
-                scale: 1,
-                alpha: 1
-            });
-
-            const burstColors = ['#ff6b6b', '#ffd93d', '#4ecdc4', '#ff9ff3', '#54a0ff', '#1dd1a1'];
-            for (let i = 0; i < 16; i++) {
-                const angle = (Math.PI * 2 * i) / 16;
-                const speed = Math.random() * 5 + 2;
-                particles.push({
-                    x: bubble.x,
-                    y: bubble.y,
-                    vx: Math.cos(angle) * speed,
-                    vy: Math.sin(angle) * speed,
-                    size: Math.random() * 12 + 8,
-                    color: burstColors[i % burstColors.length],
-                    alpha: 1,
-                    isStar: i % 2 === 0
-                });
-            }
-        }
-
-        /* ==========================================================================
-           MULTI-TOUCH & MOUSE INTERACTION
-           ========================================================================== */
-        function handleTap(clientX, clientY) {
-            if (!gameStarted) return;
-
-            let hitABubble = false;
-
-            for (let i = bubbles.length - 1; i >= 0; i--) {
-                const b = bubbles[i];
-                const dx = clientX - b.x;
-                const dy = clientY - b.y;
-                const dist = Math.sqrt(dx * dx + dy * dy);
-
-                if (dist <= b.radius + 25) {
-                    popBubble(b, i);
-                    hitABubble = true;
-                    break;
-                }
-            }
-
-            if (!hitABubble) {
-                playHappyChime();
-                if (bubbles.length < 10) {
-                    spawnBubble(clientX, clientY, true);
-                }
-                for (let i = 0; i < 6; i++) {
-                    const angle = (Math.PI * 2 * i) / 6;
-                    particles.push({
-                        x: clientX,
-                        y: clientY,
-                        vx: Math.cos(angle) * 3,
-                        vy: Math.sin(angle) * 3,
-                        size: 10,
-                        color: '#ffd93d',
-                        alpha: 1,
-                        isStar: true
-                    });
-                }
-            }
-        }
-
-        canvas.addEventListener('touchstart', (e) => {
-            e.preventDefault();
-            for (let i = 0; i < e.changedTouches.length; i++) {
-                const touch = e.changedTouches[i];
-                handleTap(touch.clientX, touch.clientY);
-            }
-        }, { passive: false });
-
-        canvas.addEventListener('mousedown', (e) => {
-            handleTap(e.clientX, e.clientY);
-        });
-
-        /* ==========================================================================
-           DRAWING HELPERS & ANIMATION LOOP
-           ========================================================================== */
-        function drawStar(cx, cy, spikes, outerRadius, innerRadius, color, alpha) {
-            let rot = (Math.PI / 2) * 3;
-            let x = cx;
-            let y = cy;
-            let step = Math.PI / spikes;
-
-            ctx.save();
-            ctx.globalAlpha = alpha;
-            ctx.beginPath();
-            ctx.moveTo(cx, cy - outerRadius);
-            for (let i = 0; i < spikes; i++) {
-                x = cx + Math.cos(rot) * outerRadius;
-                y = cy + Math.sin(rot) * outerRadius;
-                ctx.lineTo(x, y);
-                rot += step;
-
-                x = cx + Math.cos(rot) * innerRadius;
-                y = cy + Math.sin(rot) * innerRadius;
-                ctx.lineTo(x, y);
-                rot += step;
-            }
-            ctx.lineTo(cx, cy - outerRadius);
-            ctx.closePath();
-            ctx.fillStyle = color;
-            ctx.fill();
-            ctx.restore();
-        }
-
-        function drawBackgroundHills() {
-            ctx.fillStyle = '#86efac';
-            ctx.beginPath();
-            ctx.moveTo(0, height);
-            ctx.lineTo(0, height - 80);
-            ctx.quadraticCurveTo(width * 0.25, height - 140, width * 0.5, height - 70);
-            ctx.quadraticCurveTo(width * 0.75, height - 10, width, height - 90);
-            ctx.lineTo(width, height);
-            ctx.closePath();
-            ctx.fill();
-
-            ctx.fillStyle = '#4ade80';
-            ctx.beginPath();
-            ctx.moveTo(0, height);
-            ctx.lineTo(0, height - 45);
-            ctx.quadraticCurveTo(width * 0.4, height - 10, width * 0.7, height - 60);
-            ctx.quadraticCurveTo(width * 0.9, height - 85, width, height - 40);
-            ctx.lineTo(width, height);
-            ctx.closePath();
-            ctx.fill();
-        }
-
-        function animate() {
-            ctx.clearRect(0, 0, width, height);
-            drawBackgroundHills();
-
-            if (gameStarted && bubbles.length < 6 && Math.random() < 0.04) {
-                spawnBubble();
-            }
-
-            // 1. Update & Draw Bubbles
-            for (let i = bubbles.length - 1; i >= 0; i--) {
-                const b = bubbles[i];
-                if (b.scale < 1) b.scale = Math.min(1, b.scale + 0.08);
-
-                b.wobblePhase += 0.03;
-                b.x += b.vx + Math.sin(b.wobblePhase) * 0.6;
-                b.y += b.vy;
-
-                if (b.x - b.radius < 10) {
-                    b.x = b.radius + 10;
-                    b.vx = Math.abs(b.vx);
-                } else if (b.x + b.radius > width - 10) {
-                    b.x = width - b.radius - 10;
-                    b.vx = -Math.abs(b.vx);
-                }
-
-                if (b.y + b.radius < -20) {
-                    b.y = height + b.radius;
-                    b.x = Math.random() * (width - b.radius * 2) + b.radius;
-                }
-
-                const currentRadius = b.radius * b.scale;
-
-                ctx.save();
-                ctx.beginPath();
-                ctx.arc(b.x, b.y, currentRadius, 0, Math.PI * 2);
-                ctx.fillStyle = b.color.fill;
-                ctx.fill();
-                ctx.lineWidth = 5;
-                ctx.strokeStyle = b.color.stroke;
-                ctx.stroke();
-
-                // Glossy bubble highlight
-                ctx.beginPath();
-                ctx.arc(
-                    b.x - currentRadius * 0.32,
-                    b.y - currentRadius * 0.32,
-                    currentRadius * 0.18,
-                    0,
-                    Math.PI * 2
-                );
-                ctx.fillStyle = 'rgba(255, 255, 255, 0.75)';
-                ctx.fill();
-
-                ctx.font = `${Math.floor(currentRadius * 0.95)}px sans-serif`;
-                ctx.textAlign = 'center';
-                ctx.textBaseline = 'middle';
-                ctx.fillText(b.emoji, b.x, b.y + 4);
-                ctx.restore();
-            }
-
-            // 2. Update & Draw Popped Animals
-            for (let i = floatingAnimals.length - 1; i >= 0; i--) {
-                const anim = floatingAnimals[i];
-                anim.y += anim.vy;
-                anim.vy += 0.15;
-                anim.scale += 0.025;
-                anim.alpha -= 0.025;
-
-                if (anim.alpha <= 0) {
-                    floatingAnimals.splice(i, 1);
-                    continue;
-                }
-
-                ctx.save();
-                ctx.globalAlpha = anim.alpha;
-                ctx.font = `${Math.floor(85 * anim.scale)}px sans-serif`;
-                ctx.textAlign = 'center';
-                ctx.textBaseline = 'middle';
-                ctx.fillText(anim.emoji, anim.x, anim.y);
-                ctx.restore();
-            }
-
-            // 3. Update & Draw Confetti & Stars
-            for (let i = particles.length - 1; i >= 0; i--) {
-                const p = particles[i];
-                p.x += p.vx;
-                p.y += p.vy;
-                p.vy += 0.12;
-                p.alpha -= 0.025;
-
-                if (p.alpha <= 0) {
-                    particles.splice(i, 1);
-                    continue;
-                }
-
-                if (p.isStar) {
-                    drawStar(p.x, p.y, 5, p.size, p.size * 0.45, p.color, p.alpha);
-                } else {
-                    ctx.save();
-                    ctx.globalAlpha = p.alpha;
-                    ctx.beginPath();
-                    ctx.arc(p.x, p.y, p.size * 0.6, 0, Math.PI * 2);
-                    ctx.fillStyle = p.color;
-                    ctx.fill();
-                    ctx.restore();
-                }
-            }
-
-            requestAnimationFrame(animate);
-        }
-
-        window.onload = function () {
-            animate();
-        };
-    </script>
-</body>
-</html>
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
+<title>Operations dashboard</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+*{box-sizing:border-box}body{margin:0;font:15px system-ui,sans-serif;background:#eef1f4;color:#17202b}
+main{max-width:1100px;margin:auto;padding:16px}section,form,.card{background:#fff;border:1px solid #d8dee6;border-radius:8px;padding:16px;margin-bottom:16px;overflow-x:auto}
+.grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr))}.grid>*{min-width:0}
+input,select,button{font:inherit;padding:7px 10px;border-radius:6px;border:1px solid #bbc5d1}button{background:#115e59;color:#fff;border:0;cursor:pointer}
+table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:6px;border-bottom:1px solid #eee}
+#login{max-width:340px;margin:15vh auto;display:grid;gap:10px}b.big{display:block;font-size:30px}[hidden]{display:none!important}#msg{color:#b91c1c;text-align:center}
+</style></head><body>
+<p id="msg" role="alert"></p>
+<form id="login"><h2>Admin sign in</h2><input name="email" type="email" placeholder="Email" required><input name="password" type="password" placeholder="Password" required><button>Sign in</button></form>
+<main id="app" hidden>
+<p><button id="refresh">Refresh</button> <button id="out">Sign out</button> <span id="updated"></span></p>
+<div class="grid" id="kpis"></div>
+<section><h3>Segment pending volume</h3><div id="segments"></div></section>
+<div class="grid"><section><h3>Incoming vs done</h3><canvas id="c1"></canvas></section><section><h3>Weekly accuracy vs target</h3><canvas id="c2"></canvas></section></div>
+<section><h3>Bottom 10 performers</h3><ol id="bottom"></ol></section>
+<section><h3>Manage data</h3><select id="pick"><option>Accuracy</option><option>Productivity</option><option>WeeklyAccuracy</option><option>Performers</option></select><div id="editor"></div></section>
+</main>
+<script>
+// Paste your Apps Script web app URL here.
+const API = 'PASTE_WEB_APP_URL';
+const COLS = {Segments:['segment_name','pending_vol'],Accuracy:['date','till_now_accuracy','without_appeal','with_appeal','notes'],Productivity:['date','incoming','done','week'],WeeklyAccuracy:['week_start','accuracy','target'],Performers:['name','accuracy','period']};
+const $ = id => document.getElementById(id);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+let token = sessionStorage.getItem('token'), db, charts = [];
+
+async function call(body) {
+  $('msg').textContent = 'Working…';
+  try {
+    // A plain string body avoids a CORS preflight, which Apps Script cannot answer.
+    const res = await (await fetch(API, {method:'POST', body:JSON.stringify({...body, token})})).json();
+    if (res.error === 'AUTH') { signOut(); throw new Error('Session ended. Sign in again.'); }
+    if (res.error) throw new Error(res.error);
+    $('msg').textContent = '';
+    return res;
+  } catch (e) { $('msg').textContent = e.message; }
+}
+function signOut() { sessionStorage.clear(); token = db = null; location.reload(); }
+async function load(body = {action:'load'}) {
+  const res = await call(body);
+  if (res) { db = res.data; render(); }
+}
+const sorted = (rows, k) => [...rows].sort((a,b) => String(a[k]).localeCompare(String(b[k])));
+
+function table(el, tab) {
+  const cols = COLS[tab];
+  el.innerHTML = `<table><tr>${cols.map(c => `<th>${c.replaceAll('_',' ')}</th>`).join('')}<th></th></tr>${db[tab].map(r => `<tr>${cols.map(c => `<td>${esc(r[c])}</td>`).join('')}<td><button data-row="${r._row}">Edit</button> <button data-del="${r._row}">Delete</button></td></tr>`).join('')}</table><p><button data-add>Add row</button></p>`;
+  el.onclick = e => {
+    const d = e.target.dataset, row = db[tab].find(r => r._row == (d.row || d.del));
+    const key = row && Object.values(row)[1];
+    if (d.del) { if (confirm('Delete this row?')) load({action:'delete', tab, row:row._row, key}); return; }
+    if (!('add' in d) && !d.row) return;
+    const data = {...row};
+    for (const c of cols) {
+      const v = prompt(c.replaceAll('_',' ') + (/date|week_start|period/.test(c) ? ' (YYYY-MM-DD)' : ''), data[c] ?? '');
+      if (v === null) return;
+      if (/vol|accuracy|appeal|incoming|done|target/.test(c) && !(v.trim() && Number(v) >= 0)) return alert(c + ' must be a number of 0 or more.');
+      data[c] = v.trim();
+    }
+    load({action: row ? 'edit' : 'add', tab, row: row?._row, key, data});
+  };
+}
+
+function render() {
+  $('login').hidden = true; $('app').hidden = false;
+  const a = sorted(db.Accuracy,'date').at(-1);
+  $('kpis').innerHTML = [['Till now accuracy','till_now_accuracy'],['Without appeal','without_appeal'],['With appeal','with_appeal']].map(([l,k]) => `<div class="card">${l}<b class="big">${a ? esc(a[k]) + '%' : 'No data'}</b></div>`).join('');
+  const last = sorted(db.Segments,'updated_at').at(-1)?.updated_at;
+  $('updated').textContent = last ? 'Segments last updated ' + new Date(last).toLocaleString() : '';
+  table($('segments'),'Segments'); table($('editor'), $('pick').value);
+  const period = sorted(db.Performers,'period').at(-1)?.period;
+  $('bottom').innerHTML = db.Performers.filter(p => p.period === period).sort((x,y) => x.accuracy - y.accuracy).slice(0,10).map(p => `<li>${esc(p.name)}: ${esc(p.accuracy)}%</li>`).join('');
+  charts.forEach(c => c.destroy());
+  const chart = (id, rows, x, keys) => new Chart($(id), {type:'line', data:{labels:rows.map(r => r[x]), datasets:keys.map((k,i) => ({label:k, data:rows.map(r => r[k]), borderColor:['#115e59','#b45309'][i]}))}});
+  charts = [chart('c1', sorted(db.Productivity,'date').slice(-30), 'date', ['incoming','done']), chart('c2', sorted(db.WeeklyAccuracy,'week_start').slice(-12), 'week_start', ['accuracy','target'])];
+}
+
+$('login').onsubmit = async e => {
+  e.preventDefault();
+  const res = await call({action:'login', ...Object.fromEntries(new FormData(e.target))});
+  if (res) { token = res.token; sessionStorage.setItem('token', token); e.target.reset(); load(); }
+};
+$('refresh').onclick = () => load();
+$('out').onclick = async () => { await call({action:'logout'}); signOut(); };
+$('pick').onchange = () => table($('editor'), $('pick').value);
+if (token) load();
+</script></body></html>
