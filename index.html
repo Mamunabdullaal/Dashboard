@@ -22,7 +22,7 @@ table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:6px;bord
 </main>
 <script>
 // Paste your Apps Script web app URL here.
-const API = 'PASTE_WEB_APP_URL';
+const API = 'https://script.google.com/macros/s/AKfycbwxHlR3guXmHPxIOAcpX7jppLrWw9hoMP7gNUrYxGYraQ389rR9iuk2jJVDdwhTn3zR/exec';
 const COLS = {Segments:['segment_name','pending_vol'],Accuracy:['date','till_now_accuracy','without_appeal','with_appeal','notes'],Productivity:['date','incoming','done','week'],WeeklyAccuracy:['week_start','accuracy','target'],Performers:['name','accuracy','period']};
 const $ = id => document.getElementById(id);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
