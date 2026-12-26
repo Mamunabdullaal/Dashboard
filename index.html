@@ -1,91 +1,148 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
-<title>Operations dashboard</title>
+<title>Genex accuracy dashboard</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <style>
-*{box-sizing:border-box}body{margin:0;font:15px system-ui,sans-serif;background:#eef1f4;color:#17202b}
-main{max-width:1100px;margin:auto;padding:16px}section,form,.card{background:#fff;border:1px solid #d8dee6;border-radius:8px;padding:16px;margin-bottom:16px;overflow-x:auto}
-.grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr))}.grid>*{min-width:0}
-input,select,button{font:inherit;padding:7px 10px;border-radius:6px;border:1px solid #bbc5d1}button{background:#115e59;color:#fff;border:0;cursor:pointer}
-table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:6px;border-bottom:1px solid #eee}
-#login{max-width:340px;margin:15vh auto;display:grid;gap:10px}b.big{display:block;font-size:30px}[hidden]{display:none!important}#msg{color:#b91c1c;text-align:center}
+:root{--brand:#e11d48}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;font-family:system-ui,sans-serif;background:#0b1437;color:#17202b}
+header{display:flex;align-items:center;gap:1rem;background:#fff;border-bottom:.4rem solid var(--brand);padding:.6rem 1.2rem;border-radius:.8rem}
+header img{height:3.2rem}header h1{margin:0;font-size:1.7rem;flex:1}header small{font-size:.9rem;color:#556}
+button{font:inherit;border:0;border-radius:.5rem;padding:.5rem .9rem;background:var(--brand);color:#fff;cursor:pointer}
+input{font:inherit;padding:.5rem;border:1px solid #bbc5d1;border-radius:.5rem;min-width:0}
+#login{max-width:23rem;margin:15vh auto;background:#fff;padding:2rem;border-radius:1rem;display:grid;gap:.8rem;border-top:.5rem solid var(--brand)}#login img{height:4rem;margin:auto;max-width:100%}
+#msg{position:fixed;bottom:.5rem;left:50%;translate:-50%;background:#fff;color:#b91c1c;padding:.4rem 1rem;border-radius:.5rem;z-index:9}#msg:empty{display:none}
+#dash,#admin{padding:1rem;display:flex;flex-direction:column;gap:1rem;min-height:100vh}
+.kpis{display:grid;gap:1rem;grid-template-columns:repeat(auto-fit,minmax(13rem,1fr))}
+.kpi{color:#fff;border-radius:1rem;padding:.9rem 1.4rem;font-size:1.2rem}.kpi b{display:block;font-size:4rem;line-height:1.15}
+.main{flex:1;display:grid;gap:1rem;grid-template-columns:1fr 1.4fr 1fr;min-height:0}
+section{background:#fff;border-radius:1rem;padding:1rem;display:flex;flex-direction:column;min-height:0;min-width:0;overflow:auto}h2{margin:0 0 .6rem;font-size:1.35rem}
+.list{flex:1;display:flex;flex-direction:column;justify-content:space-evenly;font-size:1.15rem;gap:.3rem}
+.line{display:flex;justify-content:space-between;gap:1rem}.bar{height:.7rem;border-radius:1rem}
+.rank{padding:.25rem .8rem;border-radius:.5rem;border-left:.5rem solid}
+.chart{flex:1;position:relative;min-height:18rem}
+table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:.4rem;border-bottom:1px solid #eee}
+#form{display:flex;flex-wrap:wrap;gap:.5rem;margin-bottom:.8rem}nav{display:flex;flex-wrap:wrap;gap:.5rem}
+@media(min-width:900px) and (orientation:landscape){html{font-size:min(1.04vw,1.85vh)}#dash{height:100vh;min-height:0;overflow:hidden}}
+@media(max-width:899px),(orientation:portrait){.main{grid-template-columns:1fr}}
 </style></head><body>
 <p id="msg" role="alert"></p>
-<form id="login"><h2>Admin sign in</h2><input name="email" type="email" placeholder="Email" required><input name="password" type="password" placeholder="Password" required><button>Sign in</button></form>
-<main id="app" hidden>
-<p><button id="refresh">Refresh</button> <button id="out">Sign out</button> <span id="updated"></span></p>
-<div class="grid" id="kpis"></div>
-<section><h3>Segment pending volume</h3><div id="segments"></div></section>
-<div class="grid"><section><h3>Incoming vs done</h3><canvas id="c1"></canvas></section><section><h3>Weekly accuracy vs target</h3><canvas id="c2"></canvas></section></div>
-<section><h3>Bottom 10 performers</h3><ol id="bottom"></ol></section>
-<section><h3>Manage data</h3><select id="pick"><option>Accuracy</option><option>Productivity</option><option>WeeklyAccuracy</option><option>Performers</option></select><div id="editor"></div></section>
+<form id="login"><img class="logo" src="logo.png" alt="Genex"><input name="email" type="email" placeholder="Email" required><input name="password" type="password" placeholder="Password" required><button>Sign in</button></form>
+
+<main id="dash" hidden>
+<header><img class="logo" src="logo.png" alt="Genex"><h1>Accuracy dashboard</h1><small id="updated"></small><button id="manage">Manage data</button><button id="full">Full screen</button><button class="out">Sign out</button></header>
+<div class="kpis" id="kpis"></div>
+<div class="main">
+<section><h2>Segment pending volume</h2><div class="list" id="segments"></div></section>
+<section><h2>Weekly accuracy trend</h2><div class="chart"><canvas id="chart"></canvas></div></section>
+<section><h2 id="btitle">Bottom 10 performers</h2><div class="list" id="bottom"></div></section>
+</div></main>
+
+<main id="admin" hidden>
+<header><img class="logo" src="logo.png" alt="Genex"><h1>Admin</h1><button id="view">View dashboard</button><button class="out">Sign out</button></header>
+<section><nav id="nav"></nav><h2 id="atitle"></h2><form id="form"></form><div id="table"></div></section>
 </main>
 <script>
-// Paste your Apps Script web app URL here.
 const API = 'https://script.google.com/macros/s/AKfycbwxHlR3guXmHPxIOAcpX7jppLrWw9hoMP7gNUrYxGYraQ389rR9iuk2jJVDdwhTn3zR/exec';
-const COLS = {Segments:['segment_name','pending_vol'],Accuracy:['date','till_now_accuracy','without_appeal','with_appeal','notes'],Productivity:['date','incoming','done','week'],WeeklyAccuracy:['week_start','accuracy','target'],Performers:['name','accuracy','period']};
+const COLS = {Segments:['segment_name','pending_vol'],Accuracy:['date','till_now_accuracy','without_appeal','with_appeal','notes'],WeeklyAccuracy:['week_start','accuracy','target'],Performers:['name','accuracy','period'],Users:['email','password']};
+const HUES = ['#2563eb','#db2777','#059669','#d97706','#7c3aed','#0891b2'];
 const $ = id => document.getElementById(id);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
-let token = sessionStorage.getItem('token'), db, charts = [];
+const label = c => c.replaceAll('_',' ');
+const sorted = (rows, k) => [...rows].sort((a,b) => String(a[k]).localeCompare(String(b[k])));
+let token = localStorage.getItem('token'), role, db, chart, tab = 'Segments', editing;
 
 async function call(body) {
-  $('msg').textContent = 'Working…';
   try {
-    // A plain string body avoids a CORS preflight, which Apps Script cannot answer.
-    const res = await (await fetch(API, {method:'POST', body:JSON.stringify({...body, token})})).json();
-    if (res.error === 'AUTH') { signOut(); throw new Error('Session ended. Sign in again.'); }
-    if (res.error) throw new Error(res.error);
+    const r = await (await fetch(API, {method:'POST', body:JSON.stringify({...body, token})})).json();
+    if (r.error === 'AUTH') { leave(); return; }
+    if (r.error) throw new Error(r.error);
     $('msg').textContent = '';
-    return res;
+    return r;
   } catch (e) { $('msg').textContent = e.message; }
 }
-function signOut() { sessionStorage.clear(); token = db = null; location.reload(); }
+function leave() { localStorage.removeItem('token'); location.reload(); }
+function show(id) { ['login','dash','admin'].forEach(x => $(x).hidden = x !== id); }
 async function load(body = {action:'load'}) {
-  const res = await call(body);
-  if (res) { db = res.data; render(); }
-}
-const sorted = (rows, k) => [...rows].sort((a,b) => String(a[k]).localeCompare(String(b[k])));
-
-function table(el, tab) {
-  const cols = COLS[tab];
-  el.innerHTML = `<table><tr>${cols.map(c => `<th>${c.replaceAll('_',' ')}</th>`).join('')}<th></th></tr>${db[tab].map(r => `<tr>${cols.map(c => `<td>${esc(r[c])}</td>`).join('')}<td><button data-row="${r._row}">Edit</button> <button data-del="${r._row}">Delete</button></td></tr>`).join('')}</table><p><button data-add>Add row</button></p>`;
-  el.onclick = e => {
-    const d = e.target.dataset, row = db[tab].find(r => r._row == (d.row || d.del));
-    const key = row && Object.values(row)[1];
-    if (d.del) { if (confirm('Delete this row?')) load({action:'delete', tab, row:row._row, key}); return; }
-    if (!('add' in d) && !d.row) return;
-    const data = {...row};
-    for (const c of cols) {
-      const v = prompt(c.replaceAll('_',' ') + (/date|week_start|period/.test(c) ? ' (YYYY-MM-DD)' : ''), data[c] ?? '');
-      if (v === null) return;
-      if (/vol|accuracy|appeal|incoming|done|target/.test(c) && !(v.trim() && Number(v) >= 0)) return alert(c + ' must be a number of 0 or more.');
-      data[c] = v.trim();
-    }
-    load({action: row ? 'edit' : 'add', tab, row: row?._row, key, data});
-  };
+  const r = await call(body);
+  if (!r) return false;
+  const first = !db;
+  db = r.data; role = r.role; $('manage').hidden = role !== 'admin';
+  if (first) role === 'admin' ? admin() : dash();
+  else $('admin').hidden ? dash() : admin();
+  return true;
 }
 
-function render() {
-  $('login').hidden = true; $('app').hidden = false;
-  const a = sorted(db.Accuracy,'date').at(-1);
-  $('kpis').innerHTML = [['Till now accuracy','till_now_accuracy'],['Without appeal','without_appeal'],['With appeal','with_appeal']].map(([l,k]) => `<div class="card">${l}<b class="big">${a ? esc(a[k]) + '%' : 'No data'}</b></div>`).join('');
-  const last = sorted(db.Segments,'updated_at').at(-1)?.updated_at;
-  $('updated').textContent = last ? 'Segments last updated ' + new Date(last).toLocaleString() : '';
-  table($('segments'),'Segments'); table($('editor'), $('pick').value);
+function dash() {
+  show('dash');
+  const a = sorted(db.Accuracy,'date').at(-1) || {};
+  const total = db.Segments.reduce((n,s) => n + Number(s.pending_vol), 0);
+  const pct = v => v === undefined || v === '' ? 'No data' : esc(v) + '%';
+  $('kpis').innerHTML = [['Till now accuracy',pct(a.till_now_accuracy)],['Without appeal',pct(a.without_appeal)],['With appeal',pct(a.with_appeal)],['Total pending volume',total.toLocaleString()]]
+    .map(([l,v],i) => `<div class="kpi" style="background:${['#2563eb','#7c3aed','#059669','#ea580c'][i]}">${l}<b>${v}</b></div>`).join('');
+  const max = Math.max(1, ...db.Segments.map(s => Number(s.pending_vol)));
+  $('segments').innerHTML = [...db.Segments].sort((x,y) => y.pending_vol - x.pending_vol).map((s,i) => `<div><div class="line"><span>${esc(s.segment_name)}</span><b>${Number(s.pending_vol).toLocaleString()}</b></div><div class="bar" style="width:${s.pending_vol/max*100}%;background:${HUES[i%6]}"></div></div>`).join('');
   const period = sorted(db.Performers,'period').at(-1)?.period;
-  $('bottom').innerHTML = db.Performers.filter(p => p.period === period).sort((x,y) => x.accuracy - y.accuracy).slice(0,10).map(p => `<li>${esc(p.name)}: ${esc(p.accuracy)}%</li>`).join('');
-  charts.forEach(c => c.destroy());
-  const chart = (id, rows, x, keys) => new Chart($(id), {type:'line', data:{labels:rows.map(r => r[x]), datasets:keys.map((k,i) => ({label:k, data:rows.map(r => r[k]), borderColor:['#115e59','#b45309'][i]}))}});
-  charts = [chart('c1', sorted(db.Productivity,'date').slice(-30), 'date', ['incoming','done']), chart('c2', sorted(db.WeeklyAccuracy,'week_start').slice(-12), 'week_start', ['accuracy','target'])];
+  $('btitle').textContent = 'Bottom 10 performers' + (period ? ', ' + period : '');
+  $('bottom').innerHTML = db.Performers.filter(p => p.period === period).sort((x,y) => x.accuracy - y.accuracy).slice(0,10)
+    .map((p,i) => { const c = i < 3 ? '#dc2626' : i < 6 ? '#ea580c' : '#ca8a04'; return `<div class="line rank" style="border-color:${c};background:${c}18"><span>${i+1}. ${esc(p.name)}</span><b style="color:${c}">${esc(p.accuracy)}%</b></div>`; }).join('');
+  const w = sorted(db.WeeklyAccuracy,'week_start').slice(-12);
+  Chart.defaults.font.size = parseFloat(getComputedStyle(document.documentElement).fontSize);
+  chart?.destroy();
+  chart = new Chart($('chart'), {type:'line', data:{labels:w.map(r => r.week_start), datasets:[
+    {label:'Accuracy %', data:w.map(r => r.accuracy), borderColor:'#2563eb', backgroundColor:'#2563eb22', fill:true, borderWidth:5, pointRadius:7, tension:.3},
+    {label:'Target %', data:w.map(r => r.target), borderColor:'#dc2626', borderDash:[8,6], pointRadius:0}]},
+    options:{maintainAspectRatio:false, animation:false}});
+  $('updated').textContent = 'Refreshed ' + new Date().toLocaleTimeString();
 }
 
+function admin() {
+  show('admin');
+  $('nav').innerHTML = Object.keys(COLS).map(t => `<button data-tab="${t}" style="opacity:${t===tab?1:.5}">${t}</button>`).join('');
+  $('atitle').textContent = tab === 'Users' ? 'Viewers (same email resets the password)' : tab;
+  const cols = COLS[tab], shown = tab === 'Users' ? ['email','added_at'] : cols;
+  $('form').innerHTML = cols.map(c => `<input name="${c}" aria-label="${label(c)}" placeholder="${label(c)}" value="${esc(editing?.[c])}" type="${c==='password'?'password':c==='email'?'email':/date|week_start|period/.test(c)?'date':/vol|accuracy|appeal|target/.test(c)?'number':'text'}" step="any" min="0" ${c==='notes'?'':'required'}>`).join('') + `<button>${editing ? 'Save changes' : 'Add'}</button>`;
+  $('table').innerHTML = `<table><tr>${shown.map(c => `<th>${label(c)}</th>`).join('')}<th></th></tr>${db[tab].map(r => `<tr>${shown.map(c => `<td>${esc(r[c])}</td>`).join('')}<td>${tab==='Users'?'':`<button data-edit="${r._row}">Edit</button> `}<button data-del="${r._row}">Delete</button></td></tr>`).join('')}</table>`;
+}
+
+$('admin').onclick = e => {
+  const d = e.target.dataset, row = db[tab].find(r => r._row == (d.edit || d.del));
+  if (d.tab) { tab = d.tab; editing = null; admin(); }
+  else if (d.edit) { editing = row; admin(); }
+  else if (d.del && confirm('Delete this row?')) load({action:'delete', tab, row:row._row, key:Object.values(row)[1]});
+};
+$('form').onsubmit = async e => {
+  e.preventDefault();
+  const old = editing, data = {...old, ...Object.fromEntries(new FormData(e.target))};
+  editing = null;
+  if (!await load({action:'save', tab, data, row:old?._row, key:old && Object.values(old)[1]})) editing = old;
+};
 $('login').onsubmit = async e => {
   e.preventDefault();
-  const res = await call({action:'login', ...Object.fromEntries(new FormData(e.target))});
-  if (res) { token = res.token; sessionStorage.setItem('token', token); e.target.reset(); load(); }
+  $('msg').textContent = 'Signing in…';
+  const r = await call({action:'login', ...Object.fromEntries(new FormData(e.target))});
+  if (r) { token = r.token; localStorage.setItem('token', token); e.target.reset(); load(); }
 };
-$('refresh').onclick = () => load();
-$('out').onclick = async () => { await call({action:'logout'}); signOut(); };
-$('pick').onchange = () => table($('editor'), $('pick').value);
+$('manage').onclick = () => admin();
+$('view').onclick = () => dash();
+$('full').onclick = () => document.documentElement.requestFullscreen();
+document.querySelectorAll('.out').forEach(b => b.onclick = async () => { await call({action:'logout'}); leave(); });
+// Take the brand colour from your logo: its most common strong colour.
+const logo = new Image();
+logo.onload = () => {
+  const c = document.createElement('canvas'), x = c.getContext('2d'), n = {};
+  c.width = c.height = 60; x.drawImage(logo,0,0,60,60);
+  const p = x.getImageData(0,0,60,60).data;
+  for (let i = 0; i < p.length; i += 4) {
+    const rgb = [p[i],p[i+1],p[i+2]];
+    if (p[i+3] > 200 && Math.max(...rgb) - Math.min(...rgb) > 80) { const k = rgb.map(v => v & 240).join(); n[k] = (n[k] || 0) + 1; }
+  }
+  const top = Object.keys(n).sort((a,b) => n[b] - n[a])[0];
+  if (top) document.documentElement.style.setProperty('--brand', `rgb(${top})`);
+};
+logo.src = 'logo.png';
+// The TV view refreshes itself every minute.
+setInterval(() => { if (token && !$('dash').hidden) load(); }, 60000);
+onresize = () => { if (db && !$('dash').hidden) dash(); };
 if (token) load();
 </script></body></html>
