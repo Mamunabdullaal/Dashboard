@@ -2,6 +2,7 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
 <title>Genex accuracy dashboard</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@500;700;900&family=Rajdhani:wght@600;700&display=swap" rel="stylesheet">
 <style>
 :root{--brand:#e11d48}
 *{box-sizing:border-box}[hidden]{display:none!important}
@@ -25,12 +26,25 @@ table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:.4rem;bo
 #form{display:flex;flex-wrap:wrap;gap:.5rem;margin-bottom:.8rem}nav{display:flex;flex-wrap:wrap;gap:.5rem}
 @media(min-width:900px) and (orientation:landscape){html{font-size:min(1.04vw,1.85vh)}#dash{height:100vh;min-height:0;overflow:hidden}}
 @media(max-width:899px),(orientation:portrait){.main{grid-template-columns:1fr}}
+body{font-family:Montserrat,system-ui,sans-serif;background:radial-gradient(circle at 15% 0,#1e2a78,#070b22 60%) fixed}
+h1,h2,.kpi span{text-transform:uppercase;letter-spacing:.06em}
+h1{font-weight:900}h2{font-weight:700}
+#dash header{background:#0f1740;color:#fff;box-shadow:0 0 1.5rem #0006}
+#dash header img{background:#fff;padding:.3rem .6rem;border-radius:.5rem}
+#dash header h1{font-size:2.1rem;text-align:center;background:linear-gradient(90deg,#fff,#7dd3fc,#f0abfc);-webkit-background-clip:text;background-clip:text;color:transparent}
+#dash header small{color:#a5b4fc}
+#dash section{background:#111a45e6;color:#e8edff;border:1px solid #ffffff1f;box-shadow:0 .5rem 1.5rem #0005}
+#dash h2{font-size:1.15rem;color:#7dd3fc;border-bottom:.15rem solid var(--brand);padding-bottom:.5rem}
+.kpi{font-size:.95rem;font-weight:700;text-align:center;box-shadow:0 .5rem 1.5rem #0006,inset 0 1px #fff6}
+.kpi b,.list b{font-family:Rajdhani,Montserrat,sans-serif;font-weight:700}
+.kpi b{font-size:4.4rem}.list b{font-size:1.5rem}
+.rank b{filter:brightness(1.6)}
 </style></head><body>
 <p id="msg" role="alert"></p>
 <form id="login"><img class="logo" src="logo.png" alt="Genex"><input name="email" type="email" placeholder="Email" required><input name="password" type="password" placeholder="Password" required><button>Sign in</button></form>
 
 <main id="dash" hidden>
-<header><img class="logo" src="logo.png" alt="Genex"><h1>Accuracy dashboard</h1><small id="updated"></small><button id="manage">Manage data</button><button id="full">Full screen</button><button class="out">Sign out</button></header>
+<header><img class="logo" src="logo.png" alt="Genex"><h1>Genex Accuracy Dashboard</h1><small id="updated"></small><button id="manage">Manage data</button><button id="full">Full screen</button><button class="out">Sign out</button></header>
 <div class="kpis" id="kpis"></div>
 <div class="main">
 <section><h2>Segment pending volume</h2><div class="list" id="segments"></div></section>
@@ -48,6 +62,7 @@ const COLS = {Segments:['segment_name','pending_vol'],Accuracy:['date','till_now
 const HUES = ['#2563eb','#db2777','#059669','#d97706','#7c3aed','#0891b2'];
 const $ = id => document.getElementById(id);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const k = v => Number(v) >= 1000 ? (v / 1000).toFixed(1) + 'K' : String(Number(v));
 const label = c => c.replaceAll('_',' ');
 const sorted = (rows, k) => [...rows].sort((a,b) => String(a[k]).localeCompare(String(b[k])));
 let token = localStorage.getItem('token'), role, db, chart, tab = 'Segments', editing;
@@ -78,19 +93,20 @@ function dash() {
   const a = sorted(db.Accuracy,'date').at(-1) || {};
   const total = db.Segments.reduce((n,s) => n + Number(s.pending_vol), 0);
   const pct = v => v === undefined || v === '' ? 'No data' : esc(v) + '%';
-  $('kpis').innerHTML = [['Till now accuracy',pct(a.till_now_accuracy)],['Without appeal',pct(a.without_appeal)],['With appeal',pct(a.with_appeal)],['Total pending volume',total.toLocaleString()]]
-    .map(([l,v],i) => `<div class="kpi" style="background:${['#2563eb','#7c3aed','#059669','#ea580c'][i]}">${l}<b>${v}</b></div>`).join('');
+  $('kpis').innerHTML = [['Till now accuracy',pct(a.till_now_accuracy)],['Without appeal',pct(a.without_appeal)],['With appeal',pct(a.with_appeal)],['Total pending volume',k(total)]]
+    .map(([l,v],i) => `<div class="kpi" style="background:linear-gradient(135deg,${['#2563eb,#06b6d4','#7c3aed,#db2777','#047857,#10b981','#dc2626,#f59e0b'][i]})"><span>${l}</span><b>${v}</b></div>`).join('');
   const max = Math.max(1, ...db.Segments.map(s => Number(s.pending_vol)));
-  $('segments').innerHTML = [...db.Segments].sort((x,y) => y.pending_vol - x.pending_vol).map((s,i) => `<div><div class="line"><span>${esc(s.segment_name)}</span><b>${Number(s.pending_vol).toLocaleString()}</b></div><div class="bar" style="width:${s.pending_vol/max*100}%;background:${HUES[i%6]}"></div></div>`).join('');
+  $('segments').innerHTML = [...db.Segments].sort((x,y) => y.pending_vol - x.pending_vol).map((s,i) => `<div><div class="line"><span>${esc(s.segment_name)}</span><b>${k(s.pending_vol)}</b></div><div class="bar" style="width:${s.pending_vol/max*100}%;background:${HUES[i%6]}"></div></div>`).join('');
   const period = sorted(db.Performers,'period').at(-1)?.period;
   $('btitle').textContent = 'Bottom 10 performers' + (period ? ', ' + period : '');
   $('bottom').innerHTML = db.Performers.filter(p => p.period === period).sort((x,y) => x.accuracy - y.accuracy).slice(0,10)
     .map((p,i) => { const c = i < 3 ? '#dc2626' : i < 6 ? '#ea580c' : '#ca8a04'; return `<div class="line rank" style="border-color:${c};background:${c}18"><span>${i+1}. ${esc(p.name)}</span><b style="color:${c}">${esc(p.accuracy)}%</b></div>`; }).join('');
   const w = sorted(db.WeeklyAccuracy,'week_start').slice(-12);
   Chart.defaults.font.size = parseFloat(getComputedStyle(document.documentElement).fontSize);
+  Chart.defaults.color = '#cbd5e1'; Chart.defaults.borderColor = '#ffffff1f';
   chart?.destroy();
   chart = new Chart($('chart'), {type:'line', data:{labels:w.map(r => r.week_start), datasets:[
-    {label:'Accuracy %', data:w.map(r => r.accuracy), borderColor:'#2563eb', backgroundColor:'#2563eb22', fill:true, borderWidth:5, pointRadius:7, tension:.3},
+    {label:'Accuracy %', data:w.map(r => r.accuracy), borderColor:'#22d3ee', backgroundColor:'#22d3ee26', fill:true, borderWidth:5, pointRadius:7, tension:.3},
     {label:'Target %', data:w.map(r => r.target), borderColor:'#dc2626', borderDash:[8,6], pointRadius:0}]},
     options:{maintainAspectRatio:false, animation:false}});
   $('updated').textContent = 'Refreshed ' + new Date().toLocaleTimeString();
