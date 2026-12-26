@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
-<title>Parameter accuracy dashboard</title>
+<title>Genex accuracy dashboard</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@500;700;900&family=Rajdhani:wght@600;700&display=swap" rel="stylesheet">
 <style>
@@ -117,7 +117,7 @@ function admin() {
   $('nav').innerHTML = Object.keys(COLS).map(t => `<button data-tab="${t}" style="opacity:${t===tab?1:.5}">${t}</button>`).join('');
   $('atitle').textContent = tab === 'Users' ? 'Viewers (same email resets the password)' : tab;
   const cols = COLS[tab], shown = tab === 'Users' ? ['email','added_at'] : cols;
-  $('form').innerHTML = cols.map(c => `<input name="${c}" aria-label="${label(c)}" placeholder="${label(c)}" value="${esc(editing?.[c])}" type="${c==='password'?'password':c==='email'?'email':/date|week_start|period/.test(c)?'date':/vol|accuracy|appeal|target/.test(c)?'number':'text'}" step="any" min="0" ${c==='notes'?'':'required'}>`).join('') + `<button>${editing ? 'Save changes' : 'Add'}</button>`;
+  $('form').innerHTML = cols.map(c => `<input name="${c}" aria-label="${label(c)}" placeholder="${label(c)}" value="${esc(editing?.[c])}" autocomplete="off" type="${c==='password'?'text':c==='email'?'email':/date|week_start|period/.test(c)?'date':/vol|accuracy|appeal|target/.test(c)?'number':'text'}" step="any" min="0" ${c==='notes'?'':'required'}>`).join('') + `<button>${editing ? 'Save changes' : 'Add'}</button>`;
   $('table').innerHTML = `<table><tr>${shown.map(c => `<th>${label(c)}</th>`).join('')}<th></th></tr>${db[tab].map(r => `<tr>${shown.map(c => `<td>${esc(r[c])}</td>`).join('')}<td>${tab==='Users'?'':`<button data-edit="${r._row}">Edit</button> `}<button data-del="${r._row}">Delete</button></td></tr>`).join('')}</table>`;
 }
 
